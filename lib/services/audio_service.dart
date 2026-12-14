@@ -112,6 +112,9 @@ class AudioService {
         autoGain: false,
         echoCancel: false,
         noiseSuppress: false,
+        // Por defecto el grabador se PAUSA cuando otro sonido toma el audio
+        // (por ejemplo, nuestro propio clic). Eso dejaba la toma en silencio.
+        audioInterruption: AudioInterruptionMode.none,
         androidConfig: AndroidRecordConfig(
           // "unprocessed" sale en silencio en algunos teléfonos; reconocimiento de
           // voz funciona en casi todos y procesa poco.
@@ -119,6 +122,19 @@ class AudioService {
         ),
         iosConfig: IosRecordConfig(manageAudioSession: false),
       );
+
+  StreamSubscription<RecordState>? _stateSub;
+
+  /// Si el sistema pausa la grabación, se reanuda sola.
+  void _watchState() {
+    _stateSub ??= _rec.onStateChanged().listen((st) async {
+      if (st == RecordState.pause) {
+        try {
+          await _rec.resume();
+        } catch (_) {}
+      }
+    });
+  }
 
   Stream<Amplitude> amplitude() =>
       _rec.onAmplitudeChanged(const Duration(milliseconds: 60));
@@ -129,6 +145,7 @@ class AudioService {
     final path = await _tmp(fileName);
     final f = File(path);
     if (await f.exists()) await f.delete();
+    _watchState();
     await _rec.start(_config, path: path);
   }
 
