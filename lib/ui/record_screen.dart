@@ -205,11 +205,11 @@ class _RecordScreenState extends State<RecordScreen>
           small = 'Grabando libre';
         } else if (_lastBeat < _countInBeats) {
           big = _lastBeat < 0 ? '…' : '${_countInBeats - _lastBeat}';
-          small = 'Cuenta previa';
+          small = 'Prepárate… canta cuando diga ¡CANTA!';
         } else {
           final b = _lastBeat - _countInBeats;
           big = '${b % s.beatsPerBar + 1}';
-          small = 'Compás ${b ~/ s.beatsPerBar + 1}';
+          small = '¡CANTA!  ·  Compás ${b ~/ s.beatsPerBar + 1}';
         }
         final accent = s.guided && _lastBeat >= 0 && _lastBeat % s.beatsPerBar == 0;
         final size = 160 + (s.visualOn ? _pulse * 40 : 0.0);
@@ -228,6 +228,8 @@ class _RecordScreenState extends State<RecordScreen>
           const SizedBox(height: 16),
           Text(small, style: t.titleMedium),
           const SizedBox(height: 24),
+          const Text('Tu voz (si no se mueve, el micrófono no capta)'),
+          const SizedBox(height: 6),
           SizedBox(
             width: 220,
             child: LinearProgressIndicator(

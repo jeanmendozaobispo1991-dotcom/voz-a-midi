@@ -48,6 +48,9 @@ class AnalysisResult {
   /// Inicio del compás 1 dentro de la grabación (NaN en grabación libre).
   final double t0;
 
+  /// Pico de la grabación original en dB (muy bajo = salió en silencio).
+  final double peakDb;
+
   const AnalysisResult({
     required this.audio,
     required this.track,
@@ -56,6 +59,7 @@ class AnalysisResult {
     required this.clickTimes,
     required this.clickAligned,
     required this.t0,
+    required this.peakDb,
   });
 }
 
@@ -82,6 +86,8 @@ class AnalysisResult {
 AnalysisResult analyzeRecording(AnalysisInput input) {
   final audio = decodeWav(input.wavBytes);
   final sr = audio.sampleRate;
+  final peak = peakAbs(audio.samples);
+  final peakDb = peak > 0 ? 20 * math.log(peak) / math.ln10 : -120.0;
 
   // 1. Ubicar el clic en la grabación.
   var offset = input.estimatedOffset;
@@ -114,8 +120,11 @@ AnalysisResult analyzeRecording(AnalysisInput input) {
       rmsList.add(track.rms[i]);
     }
   }
-  final noise = math.max(
-      1e-4, t0.isNaN ? percentile(rmsList, 0.1) : percentile(rmsList, 0.9));
+  // Si el usuario ya cantaba en la cuenta previa, no hay que confundir su voz
+  // con ruido: se usa un percentil bajo y un tope respecto a toda la toma.
+  final all = [for (var i = 0; i < track.length; i++) track.rms[i].toDouble()];
+  var noise = t0.isNaN ? percentile(rmsList, 0.1) : percentile(rmsList, 0.3);
+  noise = math.max(1e-4, math.min(noise, percentile(all, 0.3)));
 
   // 4. Afinación global.
   final tuning = estimateTuningOffset(track);
@@ -129,6 +138,7 @@ AnalysisResult analyzeRecording(AnalysisInput input) {
     clickTimes: clickTimes,
     clickAligned: aligned,
     t0: t0,
+    peakDb: peakDb,
   );
 }
 

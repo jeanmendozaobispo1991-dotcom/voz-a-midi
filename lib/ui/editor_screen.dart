@@ -243,7 +243,32 @@ class _EditorScreenState extends State<EditorScreen> {
             Text('${s.realNotes.length} notas'),
           ]),
         ),
-        if (s.keyUncertain)
+        if (s.res.peakDb < -50)
+          MaterialBanner(
+            backgroundColor: Colors.red.shade900,
+            content: Text(
+                'La grabación salió en silencio (pico ${s.res.peakDb.toStringAsFixed(0)} dB). '
+                'Revisa que la app tenga permiso del micrófono y que nada lo tape.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Volver a grabar')),
+            ],
+          )
+        else if (s.realNotes.isEmpty)
+          MaterialBanner(
+            content: const Text(
+                'No se detectaron notas. Sube el control "Detalle" (abajo) '
+                'o vuelve a grabar cantando más cerca y más fuerte.'),
+            actions: [
+              TextButton(
+                  onPressed: () => s.setDetail(1.0), child: const Text('Detalle al máximo')),
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Volver a grabar')),
+            ],
+          )
+        else if (s.keyUncertain)
           MaterialBanner(
             content: const Text(
                 'La escala no es segura (pocas notas o resultado dudoso). Confírmala.'),

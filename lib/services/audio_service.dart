@@ -113,7 +113,9 @@ class AudioService {
         echoCancel: false,
         noiseSuppress: false,
         androidConfig: AndroidRecordConfig(
-          audioSource: AndroidAudioSource.unprocessed,
+          // "unprocessed" sale en silencio en algunos teléfonos; reconocimiento de
+          // voz funciona en casi todos y procesa poco.
+          audioSource: AndroidAudioSource.voiceRecognition,
         ),
         iosConfig: IosRecordConfig(manageAudioSession: false),
       );
