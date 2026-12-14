@@ -40,8 +40,11 @@ class PreviewJob {
   final PcmAudio? original;
   final double originalGain;
   final bool expressive;
+
+  /// Reproducir al menos hasta este instante (fin de la grabación).
+  final double minEnd;
   const PreviewJob(this.notes, this.corr, this.instrument, this.original,
-      this.originalGain, this.expressive);
+      this.originalGain, this.expressive, [this.minEnd = 0]);
 }
 
 Preview renderPreviewJob(PreviewJob j) => renderPreview(
@@ -51,6 +54,7 @@ Preview renderPreviewJob(PreviewJob j) => renderPreview(
       original: j.original,
       originalGain: j.originalGain,
       expressive: j.expressive,
+      minEnd: j.minEnd,
     );
 
 /// Sintetiza las notas (y opcionalmente la voz original) en un WAV mono.
@@ -61,6 +65,7 @@ Preview renderPreview(
   PcmAudio? original,
   double originalGain = 0.0,
   bool expressive = false,
+  double minEnd = 0,
 }) {
   final real = notes.where((n) => !n.ghost).toList();
   var startT = corr.t0;
@@ -70,7 +75,7 @@ Preview renderPreview(
     endT = math.max(endT, corr.endOf(n));
   }
   startT = math.max(0, startT - 0.2);
-  endT += 0.6;
+  endT = math.max(endT + 0.6, minEnd);
   final len = ((endT - startT) * previewRate).ceil();
   final out = Float32List(len);
   final v = _voices[instrument]!;

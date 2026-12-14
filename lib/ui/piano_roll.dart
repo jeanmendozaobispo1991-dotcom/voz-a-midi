@@ -45,6 +45,20 @@ class _PianoRollState extends State<PianoRoll> {
 
   EditorState get s => widget.state;
 
+  @override
+  void didUpdateWidget(covariant PianoRoll old) {
+    super.didUpdateWidget(old);
+    // La vista sigue a la línea de reproducción.
+    final t = widget.playhead;
+    if (t.isNaN || !_h.hasClients) return;
+    final x = gutter + t * pxPerSec;
+    final pos = _h.position;
+    if (x < pos.pixels + gutter || x > pos.pixels + pos.viewportDimension - 60) {
+      _h.jumpTo((x - pos.viewportDimension * 0.25)
+          .clamp(0.0, pos.maxScrollExtent));
+    }
+  }
+
   ({int low, int high}) _range() {
     var lo = 200.0, hi = -200.0;
     final c = s.correction;

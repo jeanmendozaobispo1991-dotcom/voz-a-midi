@@ -79,6 +79,7 @@ class _EditorScreenState extends State<EditorScreen> {
       s.voiceMix > 0 ? s.res.audio : null,
       s.voiceMix,
       s.expressive,
+      s.res.audio.duration,
     );
     final prev = await compute(renderPreviewJob, job);
     final path = await AudioService.instance.writeTemp('preview.wav', prev.wav);
