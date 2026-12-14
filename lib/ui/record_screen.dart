@@ -212,7 +212,7 @@ class _RecordScreenState extends State<RecordScreen>
           small = 'Compás ${b ~/ s.beatsPerBar + 1}';
         }
         final accent = s.guided && _lastBeat >= 0 && _lastBeat % s.beatsPerBar == 0;
-        final size = 160 + (s.visualOn ? _pulse * 40 : 0);
+        final size = 160 + (s.visualOn ? _pulse * 40 : 0.0);
         center = Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
             width: size,
@@ -221,7 +221,7 @@ class _RecordScreenState extends State<RecordScreen>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: (accent ? scheme.secondary : scheme.primary)
-                  .withValues(alpha: 0.25 + (s.visualOn ? _pulse * 0.6 : 0)),
+                  .withValues(alpha: 0.25 + (s.visualOn ? _pulse * 0.6 : 0.0)),
             ),
             child: Text(big, style: t.displayLarge),
           ),

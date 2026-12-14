@@ -122,7 +122,7 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     final stamp = DateTime.now();
     final name =
-        'voz-a-midi ${stamp.year}-${_2(stamp.month)}-${_2(stamp.day)} ${_2(stamp.hour)}${_2(stamp.minute)}.mid';
+        'voz-a-midi ${stamp.year}-${_pad2(stamp.month)}-${_pad2(stamp.day)} ${_pad2(stamp.hour)}${_pad2(stamp.minute)}.mid';
     final path = await AudioService.instance.writeTemp(name, bytes);
     await SharePlus.instance.share(ShareParams(
       files: [XFile(path, mimeType: 'audio/midi')],
@@ -130,7 +130,7 @@ class _EditorScreenState extends State<EditorScreen> {
     ));
   }
 
-  String _2(int v) => v.toString().padLeft(2, '0');
+  String _pad2(int v) => v.toString().padLeft(2, '0');
 
   Future<void> _keySheet() async {
     await showModalBottomSheet(
