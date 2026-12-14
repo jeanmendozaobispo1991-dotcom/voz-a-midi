@@ -1,0 +1,24 @@
+name: voz_a_midi
+description: Convierte una grabación de voz (canto, tarareo, silbido) en MIDI.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.8.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  record: ^6.0.0
+  audio_session: ^0.2.0
+  audioplayers: ^6.0.0
+  share_plus: ^11.0.0
+  path_provider: ^2.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

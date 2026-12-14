@@ -1,0 +1,195 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:voz_a_midi/core/analyzer.dart';
+import 'package:voz_a_midi/core/audio_utils.dart';
+import 'package:voz_a_midi/core/autotune.dart';
+import 'package:voz_a_midi/core/click.dart';
+import 'package:voz_a_midi/core/key_detect.dart';
+import 'package:voz_a_midi/core/midi_writer.dart';
+import 'package:voz_a_midi/core/models.dart';
+import 'package:voz_a_midi/core/pitch.dart';
+import 'package:voz_a_midi/core/segmenter.dart';
+
+/// "Voz" sintética: armónicos, vibrato y desafinación global.
+Float32List synthMelody(List<int> notes, double noteSec, int sr,
+    {double detuneCents = 20, double gapSec = 0.06}) {
+  final rnd = math.Random(1);
+  final total = notes.length * (noteSec + gapSec) + 0.3;
+  final x = Float32List((total * sr).ceil());
+  var phase = 0.0;
+  var t = 0.15;
+  for (final n in notes) {
+    final i0 = (t * sr).round();
+    final len = (noteSec * sr).round();
+    for (var k = 0; k < len; k++) {
+      final tt = k / sr;
+      final vib = 0.25 * math.sin(2 * math.pi * 5.5 * tt); // ±25 cents
+      final f = midiToHz(n + detuneCents / 100 + vib);
+      phase += f / sr;
+      final env = math.min(1.0, math.min(tt / 0.02, (noteSec - tt) / 0.03));
+      var s = 0.0;
+      for (var h = 1; h <= 5; h++) {
+        s += math.sin(2 * math.pi * phase * h) / h;
+      }
+      x[i0 + k] = (0.3 * env * s + 0.002 * (rnd.nextDouble() - 0.5)).toDouble();
+    }
+    t += noteSec + gapSec;
+  }
+  return x;
+}
+
+void main() {
+  test('WAV: codificar y decodificar', () {
+    final x = Float32List.fromList([0, 0.5, -0.5, 0.25]);
+    final a = decodeWav(encodeWav16(x, 16000));
+    expect(a.sampleRate, 16000);
+    expect(a.samples.length, 4);
+    expect(a.samples[1], closeTo(0.5, 0.001));
+  });
+
+  test('YIN detecta un La 440', () {
+    const sr = 16000;
+    final x = Float32List(sr);
+    for (var i = 0; i < sr; i++) {
+      x[i] = 0.5 * math.sin(2 * math.pi * 440 * i / sr);
+    }
+    final t = computePitchTrack(x, sr);
+    final mid = t.midi[t.length ~/ 2];
+    expect(mid, closeTo(69, 0.05));
+    expect(t.conf[t.length ~/ 2], greaterThan(0.9));
+  });
+
+  test('Detecta notas de una melodía cantada con vibrato y desafinación', () {
+    const sr = 16000;
+    final melody = [60, 62, 64, 65, 67];
+    final x = normalize(synthMelody(melody, 0.4, sr));
+    var track = computePitchTrack(x, sr);
+    final off = estimateTuningOffset(track);
+    expect(off, closeTo(0.2, 0.08));
+    track = applyTuning(track, off);
+    final notes = detectNotes(
+            track, DetectParams.fromDetail(0.5, VoiceMode.canto, 0.001))
+        .where((n) => !n.ghost)
+        .toList();
+    expect(notes.map((n) => n.pitch.round()).toList(), melody);
+    for (final n in notes) {
+      expect(n.duration, closeTo(0.4, 0.08));
+    }
+  });
+
+  test('Notas repetidas se separan', () {
+    const sr = 16000;
+    final x = normalize(synthMelody([64, 64, 64], 0.3, sr, gapSec: 0.03));
+    final track = computePitchTrack(x, sr);
+    final notes = detectNotes(
+            track, DetectParams.fromDetail(0.6, VoiceMode.canto, 0.001))
+        .where((n) => !n.ghost)
+        .toList();
+    expect(notes.length, 3);
+  });
+
+  Note mk(int id, double s, double e, double p) => Note(
+        id: id,
+        start: s,
+        end: e,
+        pitch: p,
+        detectedPitch: p,
+        curve: const [],
+        curveStart: s,
+        frameRate: 100,
+        velocity: 100,
+      );
+
+  test('Detector de escala: Sol mayor', () {
+    // Sol Si Re Sol La Si Do Re Fa# Sol
+    final seq = [67, 71, 74, 67, 69, 71, 72, 74, 66, 67];
+    final durs = [0.8, 0.4, 0.6, 0.8, 0.3, 0.4, 0.3, 0.6, 0.3, 1.0];
+    var t = 0.0;
+    final notes = <Note>[];
+    for (var i = 0; i < seq.length; i++) {
+      notes.add(mk(i, t, t + durs[i], seq[i].toDouble()));
+      t += durs[i];
+    }
+    final ranked = detectKey(notes);
+    expect(ranked.first.key, const KeyChoice(7, false));
+    expect(ranked.first.confidence, greaterThan(0.3));
+  });
+
+  test('Autotune lleva a la nota de la escala más cercana', () {
+    const c = KeyChoice(0, false);
+    expect(nearestInScale(61.2, c), 62);
+    expect(nearestInScale(60.4, c), 60);
+    expect(nearestInScale(66.4, c), 67); // Fa# -> Sol
+  });
+
+  test('Cuantización y MIDI', () {
+    const corr = Correction(
+      key: KeyChoice(0, false),
+      strength: 1,
+      naturalness: 1,
+      transpose: 0,
+      bpm: 120,
+      beatsPerBar: 4,
+      t0: 1.0,
+      gridBeats: 0.5,
+      quantize: 1,
+    );
+    final n = mk(1, 1.27, 1.74, 61.3);
+    expect(corr.startOf(n), closeTo(1.25, 1e-9));
+    expect(corr.midiOf(n), 62);
+
+    final bytes = buildMidi([n, mk(2, 1.76, 2.2, 64)], corr);
+    expect(String.fromCharCodes(bytes.sublist(0, 4)), 'MThd');
+    var tracks = 0, noteOns = 0;
+    for (var i = 0; i + 4 <= bytes.length; i++) {
+      if (String.fromCharCodes(bytes.sublist(i, i + 4)) == 'MTrk') tracks++;
+    }
+    for (var i = 0; i + 2 < bytes.length; i++) {
+      if (bytes[i] == 0x90 && (bytes[i + 1] == 62 || bytes[i + 1] == 64)) {
+        noteOns++;
+      }
+    }
+    expect(tracks, 2);
+    expect(noteOns, 2);
+  });
+
+  test('Ubica el clic en la grabación', () {
+    const sr = 48000;
+    const lag = 0.123;
+    final times = [0.3, 0.8, 1.3, 1.8];
+    final rec = Float32List((2.5 * sr).round());
+    final rnd = math.Random(2);
+    for (var i = 0; i < rec.length; i++) {
+      rec[i] = 0.01 * (rnd.nextDouble() - 0.5);
+    }
+    for (final t in times) {
+      final i0 = ((t + lag) * sr).round();
+      for (var k = 0; k < 0.008 * sr; k++) {
+        final tt = k / sr;
+        rec[i0 + k] +=
+            0.2 * math.sin(2 * math.pi * 4000 * tt) * math.exp(-tt / 0.0025);
+      }
+    }
+    final got = alignClicks(rec, sr, times, 4000);
+    expect(got, isNotNull);
+    expect(got!, closeTo(lag, 0.003));
+  });
+
+  test('Sin clic audible no inventa un desfase', () {
+    const sr = 48000;
+    final rec = Float32List(sr * 2);
+    final rnd = math.Random(3);
+    for (var i = 0; i < rec.length; i++) {
+      rec[i] = 0.01 * (rnd.nextDouble() - 0.5);
+    }
+    expect(alignClicks(rec, sr, [0.3, 0.8, 1.3], 4000), isNull);
+  });
+
+  test('Estimación de tempo', () {
+    final onsets = [for (var i = 0; i < 12; i++) 0.7 + i * 0.5];
+    final r = estimateTempo(onsets);
+    expect(r.bpm, closeTo(120, 1));
+  });
+}
