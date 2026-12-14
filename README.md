@@ -19,4 +19,20 @@ App móvil (iOS y Android) para convertir una grabación de voz —canto, tarare
 
 ## Estado
 
-En diseño. Aún no hay código.
+Fase 1 en pruebas. Cada cambio en `main` se compila en GitHub Actions y publica un APK de Android en [Releases](../../releases).
+
+**Instalar en Android:** abre la última versión en *Releases* desde el teléfono, descarga el `.apk` y permite "instalar apps desconocidas".
+
+### Pendiente respecto al diseño
+- Elegir el micrófono más alejado de la bocina (hoy se usa el predeterminado).
+- Mapa de pulsos tocando al ritmo en grabación libre (hoy: tempo estimado y ajuste de inicio).
+- Guardar la calibración de bocina entre sesiones.
+- Modo beatbox (fase 3).
+- iOS: el código está listo, pero falta compilar y firmar en una Mac.
+
+## Estructura
+
+- `lib/core/` — procesamiento puro en Dart: WAV y filtros, detector de altura YIN, segmentación en notas, detector de escala (Temperley/Krumhansl), autotune y cuantización, escritor MIDI, sintetizador de previsualización, clic y su limpieza.
+- `lib/services/` — grabación y reproducción (micrófono sin procesamiento de llamadas).
+- `lib/state/` y `lib/ui/` — pantallas: preparar, grabar, editor tipo Melodyne.
+- `test/` — pruebas con voz sintética.
