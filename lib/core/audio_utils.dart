@@ -144,6 +144,23 @@ class Biquad {
         p.alpha, 0, -p.alpha, 1 + p.alpha, -2 * p.cosw, 1 - p.alpha);
   }
 
+  /// Realce (o corte) de graves por debajo de [f], en [db] decibeles.
+  factory Biquad.lowShelf(double f, int sr, double db) {
+    final a = math.pow(10, db / 40).toDouble();
+    final w = 2 * math.pi * f / sr;
+    final cosw = math.cos(w);
+    final alpha = math.sin(w) / 2 * math.sqrt2;
+    final sa = 2 * math.sqrt(a) * alpha;
+    return Biquad._(
+      a * ((a + 1) - (a - 1) * cosw + sa),
+      2 * a * ((a - 1) - (a + 1) * cosw),
+      a * ((a + 1) - (a - 1) * cosw - sa),
+      (a + 1) + (a - 1) * cosw + sa,
+      -2 * ((a - 1) + (a + 1) * cosw),
+      (a + 1) + (a - 1) * cosw - sa,
+    );
+  }
+
   factory Biquad.notch(double f, int sr, [double q = 3]) {
     final p = _p(f, sr, q);
     return Biquad._(1, -2 * p.cosw, 1, 1 + p.alpha, -2 * p.cosw, 1 - p.alpha);

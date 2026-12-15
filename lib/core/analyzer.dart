@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'audio_utils.dart';
 import 'click.dart';
+import 'leveler.dart';
 import 'models.dart';
 import 'pitch.dart';
 
@@ -64,9 +65,14 @@ class AnalysisResult {
 }
 
 /// Limpia el audio y lo prepara para el detector (~16 kHz).
-({Float32List x, int sr}) prepareForPitch(PcmAudio a, {double? notchFreq}) {
+({Float32List x, int sr}) prepareForPitch(PcmAudio a,
+    {double? notchFreq, double trimEndSec = 0.35}) {
   final sr = a.sampleRate;
-  final chain = <Biquad>[Biquad.highpass(60, sr)];
+  final chain = <Biquad>[
+    Biquad.highpass(60, sr),
+    // El micrófono del celular capta poco los graves: se realzan un poco.
+    Biquad.lowShelf(220, sr, 6),
+  ];
   if (notchFreq != null && notchFreq < sr / 2) {
     chain
       ..add(Biquad.notch(notchFreq, sr, 2))
@@ -79,8 +85,15 @@ class AnalysisResult {
     ..add(Biquad.lowpass(cutoff, sr));
   var x = applyChain(a.samples, chain);
   x = pick(x, factor);
-  normalize(x);
-  return (x: x, sr: sr ~/ factor);
+  final sr2 = sr ~/ factor;
+  // El final suele traer el golpe del botón de detener: se silencia.
+  final trim = (trimEndSec * sr2).round();
+  for (var i = math.max(0, x.length - trim); i < x.length; i++) {
+    x[i] = 0;
+  }
+  // Compresor + ganancia: tarareo parejo, suba o baje el volumen.
+  x = levelVoice(x, sr2);
+  return (x: x, sr: sr2);
 }
 
 AnalysisResult analyzeRecording(AnalysisInput input) {

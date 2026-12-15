@@ -7,6 +7,7 @@ import 'package:voz_a_midi/core/audio_utils.dart';
 import 'package:voz_a_midi/core/autotune.dart';
 import 'package:voz_a_midi/core/click.dart';
 import 'package:voz_a_midi/core/key_detect.dart';
+import 'package:voz_a_midi/core/leveler.dart';
 import 'package:voz_a_midi/core/midi_writer.dart';
 import 'package:voz_a_midi/core/models.dart';
 import 'package:voz_a_midi/core/pitch.dart';
@@ -38,6 +39,44 @@ Float32List synthMelody(List<int> notes, double noteSec, int sr,
     t += noteSec + gapSec;
   }
   return x;
+}
+
+/// Tarareo "mmm" grave y suave grabado con micrófono de celular: casi todo en
+/// la nota base, graves recortados, volumen desigual y golpe final.
+Uint8List phoneHumWav(List<int> notes, List<double> amps, int sr) {
+  final rnd = math.Random(5);
+  const noteSec = 0.45, gap = 0.08;
+  final total = 0.6 + notes.length * (noteSec + gap) + 0.5;
+  var x = Float32List((total * sr).ceil());
+  var phase = 0.0;
+  var t = 0.6;
+  for (var n = 0; n < notes.length; n++) {
+    final i0 = (t * sr).round();
+    final len = (noteSec * sr).round();
+    for (var k = 0; k < len; k++) {
+      final tt = k / sr;
+      final f = midiToHz(notes[n] + 0.15 * math.sin(2 * math.pi * 5 * tt));
+      phase += f / sr;
+      final env = math.min(1.0, math.min(tt / 0.03, (noteSec - tt) / 0.04));
+      var s = 0.0;
+      for (var h = 1; h <= 4; h++) {
+        s += math.sin(2 * math.pi * phase * h) / (h * h);
+      }
+      x[i0 + k] = amps[n] * env * s;
+    }
+    t += noteSec + gap;
+  }
+  // Micrófono de celular: corta fuerte por debajo de ~200 Hz.
+  x = applyChain(x, [Biquad.highpass(200, sr), Biquad.highpass(200, sr)]);
+  for (var i = 0; i < x.length; i++) {
+    x[i] += 0.0004 * (rnd.nextDouble() - 0.5);
+  }
+  // Golpe del botón de detener.
+  final hit = x.length - (0.15 * sr).round();
+  for (var k = 0; k < 0.01 * sr; k++) {
+    x[hit + k] += 0.9 * math.exp(-k / (0.002 * sr)) * (k.isEven ? 1 : -1);
+  }
+  return encodeWav16(x, sr);
 }
 
 void main() {
@@ -191,5 +230,40 @@ void main() {
     final onsets = [for (var i = 0; i < 12; i++) 0.7 + i * 0.5];
     final r = estimateTempo(onsets);
     expect(r.bpm, closeTo(120, 1));
+  });
+
+  test('Compresor: sube lo bajito y no sube el silencio', () {
+    const sr = 16000;
+    final x = Float32List(sr * 2);
+    for (var i = 0; i < sr; i++) {
+      x[i] = 0.01 * math.sin(2 * math.pi * 200 * i / sr); // voz bajita
+    }
+    final rnd = math.Random(4);
+    for (var i = sr; i < 2 * sr; i++) {
+      x[i] = 0.0005 * (rnd.nextDouble() - 0.5); // silencio con ruido
+    }
+    final y = levelVoice(x, sr);
+    expect(rmsOf(y, 2000, 14000), greaterThan(0.1));
+    expect(rmsOf(y, sr + 2000, 2 * sr), lessThan(0.01));
+  });
+
+  test('Tarareo grave, suave y desparejo grabado con celular', () {
+    const sr = 48000;
+    final melody = [45, 47, 48, 50, 52, 50, 48];
+    final amps = [0.03, 0.008, 0.02, 0.005, 0.03, 0.01, 0.02];
+    final res = analyzeRecording(AnalysisInput(
+      wavBytes: phoneHumWav(melody, amps, sr),
+      guided: false,
+      clickInMic: false,
+      clickFreq: 4000,
+      beatTimes: const [],
+      countInBeats: 0,
+      estimatedOffset: 0,
+    ));
+    final notes = detectNotes(res.track,
+            DetectParams.fromDetail(0.5, VoiceMode.tarareo, res.noiseFloor))
+        .where((n) => !n.ghost)
+        .toList();
+    expect(notes.map((n) => n.pitch.round()).toList(), melody);
   });
 }
