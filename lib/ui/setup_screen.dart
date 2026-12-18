@@ -406,7 +406,7 @@ class _LatencyDialogState extends State<_LatencyDialog> {
       freq: 2000,
       volume: 0.7,
     );
-    final path = await AudioService.instance.writeTemp('lat.wav', wav);
+    final path = await AudioService.instance.writePlayable('lat', wav);
     await AudioService.instance.configure();
     _taps.clear();
     _sw

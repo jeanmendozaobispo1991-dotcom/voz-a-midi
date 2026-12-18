@@ -56,7 +56,7 @@ class AudioService {
       ),
       android: const ap.AudioContextAndroid(
         isSpeakerphoneOn: false,
-        stayAwake: true,
+        stayAwake: false,
         contentType: ap.AndroidContentType.music,
         usageType: ap.AndroidUsageType.media,
         audioFocus: ap.AndroidAudioFocus.none,
@@ -102,6 +102,25 @@ class AudioService {
   Future<String> writeTemp(String name, Uint8List bytes) async {
     final path = await _tmp(name);
     await File(path).writeAsBytes(bytes, flush: true);
+    return path;
+  }
+
+  int _serial = 0;
+  final Map<String, String> _lastPlayable = {};
+
+  /// Escribe un audio para reproducir con un nombre NUEVO cada vez.
+  /// El reproductor de Android no recarga un archivo si la ruta es la misma,
+  /// y seguía tocando la versión anterior (cortada o distinta).
+  Future<String> writePlayable(String base, Uint8List bytes) async {
+    final old = _lastPlayable[base];
+    final path = await writeTemp(
+        '${base}_${DateTime.now().millisecondsSinceEpoch}_${_serial++}.wav', bytes);
+    _lastPlayable[base] = path;
+    if (old != null) {
+      try {
+        await File(old).delete();
+      } catch (_) {}
+    }
     return path;
   }
 
@@ -165,14 +184,15 @@ class AudioService {
 
   Future<void> playClick(String path) async {
     await _clickPlayer.stop();
-    await _clickPlayer.play(ap.DeviceFileSource(path), volume: 1.0);
+    await _clickPlayer.play(ap.DeviceFileSource(path, mimeType: 'audio/wav'),
+        volume: 1.0);
   }
 
   Future<void> stopClick() => _clickPlayer.stop();
 
   Future<void> playPreview(String path) async {
     await _previewPlayer.stop();
-    await _previewPlayer.play(ap.DeviceFileSource(path));
+    await _previewPlayer.play(ap.DeviceFileSource(path, mimeType: 'audio/wav'));
   }
 
   Future<void> stopPreview() => _previewPlayer.stop();
@@ -183,7 +203,7 @@ class AudioService {
       calibrateSpeaker() async {
     await configure();
     const freq = 4000.0;
-    final path = await writeTemp('calib.wav', buildCalibrationTrack(freq));
+    final path = await writePlayable('calib', buildCalibrationTrack(freq));
     final sw = Stopwatch()..start();
     await startRecording('calib_rec.wav');
     final recStarted = sw.elapsedMilliseconds / 1000;

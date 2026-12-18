@@ -83,7 +83,7 @@ class _EditorScreenState extends State<EditorScreen> {
       s.res.audio.duration,
     );
     final prev = await compute(renderPreviewJob, job);
-    final path = await AudioService.instance.writeTemp('preview.wav', prev.wav);
+    final path = await AudioService.instance.writePlayable('preview', prev.wav);
     _previewStart = prev.startTime;
     await AudioService.instance.playPreview(path);
     if (mounted) {

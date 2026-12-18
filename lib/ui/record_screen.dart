@@ -72,7 +72,7 @@ class _RecordScreenState extends State<RecordScreen>
             freq: s.clickFreq,
             volume: s.effectiveClickVolume,
           );
-          clickPath = await a.writeTemp('click.wav', wav);
+          clickPath = await a.writePlayable('click', wav);
         }
       }
       _sw.start();

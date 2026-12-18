@@ -13,6 +13,7 @@ import 'package:voz_a_midi/core/models.dart';
 import 'package:voz_a_midi/core/onsets.dart';
 import 'package:voz_a_midi/core/pitch.dart';
 import 'package:voz_a_midi/core/segmenter.dart';
+import 'package:voz_a_midi/core/synth.dart';
 
 /// "Voz" sintética: armónicos, vibrato y desafinación global.
 Float32List synthMelody(List<int> notes, double noteSec, int sr,
@@ -341,5 +342,26 @@ void main() {
     final a = decodeWav(syllablesWav(60, 4, consonant: true));
     final on = detectOnsets(a.samples, sr).where((o) => o.strength >= 8).toList();
     expect(on.length, 4);
+  });
+
+  test('Previsualización: suenan todas las notas hasta el final', () {
+    const corr = Correction(
+      key: null, strength: 0, naturalness: 1, transpose: 0, bpm: 120,
+      beatsPerBar: 4, t0: 0.5, gridBeats: 0.25, quantize: 0,
+    );
+    final notes = [mk(1, 0.6, 1.0, 60), mk(2, 1.0, 2.4, 64), mk(3, 2.5, 3.6, 67)];
+    for (final inst in Instrument.values) {
+      final prev = renderPreview(notes, corr, inst, minEnd: 4.0);
+      final a = decodeWav(prev.wav);
+      expect(prev.startTime + a.duration, greaterThanOrEqualTo(4.0));
+      for (final n in notes) {
+        // Se oye al principio y casi al final de cada nota.
+        for (final t in [n.start + 0.05, n.end - 0.08]) {
+          final i = ((t - prev.startTime) * a.sampleRate).round();
+          expect(rmsOf(a.samples, i, i + 480), greaterThan(0.01),
+              reason: '${inst.label} nota ${n.id} en $t');
+        }
+      }
+    }
   });
 }

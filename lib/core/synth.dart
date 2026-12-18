@@ -17,7 +17,7 @@ class _Voice {
 }
 
 const _voices = {
-  Instrument.piano: _Voice([1, 0.5, 0.3, 0.18, 0.1, 0.06], 0.005, 0.6, 0.25, 0.15),
+  Instrument.piano: _Voice([1, 0.5, 0.3, 0.18, 0.1, 0.06], 0.005, 1.2, 0.5, 0.15),
   Instrument.sinte: _Voice([1, 0.5, 0.33, 0.25, 0.2, 0.16, 0.14, 0.12], 0.01, 0.1, 0.8, 0.08),
   Instrument.bajo: _Voice([1, 0.6, 0.2, 0.08], 0.005, 0.3, 0.6, 0.06, -12),
   Instrument.flauta: _Voice([1, 0.15, 0.05], 0.06, 0.1, 0.9, 0.1),
