@@ -285,7 +285,7 @@ class _RollPainter extends CustomPainter {
       } else {
         fill = const Color(0xFF3CC8B4);
       }
-      canvas.drawRRect(rect, Paint()..color = fill.withValues(alpha: n.ghost ? 1 : 0.85));
+      canvas.drawRRect(rect, Paint()..color = n.ghost ? fill : fill.withValues(alpha: 0.85));
       if (n.ghost) {
         canvas.drawRRect(
             rect,

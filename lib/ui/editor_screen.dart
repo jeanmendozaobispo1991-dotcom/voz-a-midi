@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/audio_utils.dart';
 import '../core/midi_writer.dart';
 import '../core/models.dart';
 import '../core/synth.dart';
@@ -110,6 +111,16 @@ class _EditorScreenState extends State<EditorScreen> {
             subtitle: const Text('Guarda deslizamientos y vibrato como pitch bend.'),
             onTap: () => Navigator.pop(ctx, true),
           ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.mic),
+            title: const Text('Grabación original (WAV)'),
+            subtitle: const Text('Tu voz tal cual, para revisarla o enviarla.'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _shareRecording();
+            },
+          ),
         ]),
       ),
     );
@@ -127,6 +138,19 @@ class _EditorScreenState extends State<EditorScreen> {
     final path = await AudioService.instance.writeTemp(name, bytes);
     await SharePlus.instance.share(ShareParams(
       files: [XFile(path, mimeType: 'audio/midi')],
+      subject: name,
+    ));
+  }
+
+  Future<void> _shareRecording() async {
+    final a = s.res.audio;
+    final bytes = encodeWav16(a.samples, a.sampleRate);
+    final stamp = DateTime.now();
+    final name =
+        'voz-a-midi grabacion ${stamp.year}-${_pad2(stamp.month)}-${_pad2(stamp.day)} ${_pad2(stamp.hour)}${_pad2(stamp.minute)}.wav';
+    final path = await AudioService.instance.writeTemp(name, bytes);
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile(path, mimeType: 'audio/wav')],
       subject: name,
     ));
   }
@@ -268,6 +292,13 @@ class _EditorScreenState extends State<EditorScreen> {
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Volver a grabar')),
             ],
+          )
+        else if (s.notes.where((n) => n.ghost).length > s.realNotes.length)
+          const MaterialBanner(
+            content: Text(
+                'Las burbujas transparentes son notas dudosas y no suenan. '
+                'Doble toque en una para activarla, o sube "Detalle".'),
+            actions: [SizedBox.shrink()],
           )
         else if (s.keyUncertain)
           MaterialBanner(
