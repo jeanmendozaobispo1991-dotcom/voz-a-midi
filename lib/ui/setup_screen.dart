@@ -8,6 +8,7 @@ import '../core/click.dart';
 import '../core/models.dart';
 import '../services/audio_service.dart';
 import '../state/settings.dart';
+import 'projects_screen.dart';
 import 'record_screen.dart';
 
 class SetupScreen extends StatefulWidget {
@@ -90,7 +91,17 @@ class _SetupScreenState extends State<SetupScreen> {
       HeadphoneKind.bluetooth => 'Audífonos Bluetooth conectados',
     };
     return Scaffold(
-      appBar: AppBar(title: const Text('Voz a MIDI')),
+      appBar: AppBar(
+        title: const Text('Voz a MIDI'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ProjectsScreen())),
+            icon: const Icon(Icons.folder_open),
+            label: const Text('Mis proyectos'),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
         children: [

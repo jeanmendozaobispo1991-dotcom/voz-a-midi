@@ -12,6 +12,24 @@ import '../core/segmenter.dart';
 /// Estado del editor: notas, escala, autotune, tempo y deshacer.
 class EditorState extends ChangeNotifier {
   final AnalysisResult res;
+
+  /// Datos con los que se analizó la toma (incluye el WAV original); se
+  /// guardan con el proyecto para poder reabrirlo.
+  final AnalysisInput input;
+
+  /// Proyecto guardado (null = aún no se guardó).
+  String? projectId;
+  String? projectName;
+
+  /// Hay cambios sin guardar.
+  bool dirty = true;
+
+  @override
+  void notifyListeners() {
+    dirty = true;
+    super.notifyListeners();
+  }
+
   final VoiceMode mode;
   final bool guided;
 
@@ -42,6 +60,7 @@ class EditorState extends ChangeNotifier {
 
   EditorState({
     required this.res,
+    required this.input,
     required this.mode,
     required this.guided,
     required this.bpm,
@@ -279,4 +298,105 @@ class EditorState extends ChangeNotifier {
     selectedId = n.id;
     _afterEdit(recomputeKey: true);
   }
+}
+
+extension EditorStateIO on EditorState {
+  Map<String, dynamic> toJson() => {
+        'version': 1,
+        'mode': mode.name,
+        'guided': guided,
+        'detail': detail,
+        'keyAuto': keyAuto,
+        'manualKey': [manualKey.tonic, manualKey.minor],
+        'strength': strength,
+        'naturalness': naturalness,
+        'transpose': transpose,
+        'bpm': bpm,
+        'beatsPerBar': beatsPerBar,
+        't0': t0.isNaN ? null : t0,
+        'gridBeats': gridBeats,
+        'quantize': quantize,
+        'instrument': instrument.name,
+        'expressive': expressive,
+        'voiceMix': voiceMix,
+        'notes': [for (final n in notes) noteToJson(n)],
+        'input': {
+          'guided': input.guided,
+          'clickInMic': input.clickInMic,
+          'clickFreq': input.clickFreq,
+          'beatTimes': input.beatTimes,
+          'countInBeats': input.countInBeats,
+          'estimatedOffset': input.estimatedOffset,
+        },
+      };
+
+  /// Restaura lo guardado encima del estado recién analizado.
+  void applyJson(Map<String, dynamic> j) {
+    double d(String k, double def) => (j[k] as num?)?.toDouble() ?? def;
+    detail = d('detail', detail);
+    keyAuto = j['keyAuto'] as bool? ?? keyAuto;
+    final mk = j['manualKey'] as List?;
+    if (mk != null) manualKey = KeyChoice(mk[0] as int, mk[1] as bool);
+    strength = d('strength', strength);
+    naturalness = d('naturalness', naturalness);
+    transpose = j['transpose'] as int? ?? transpose;
+    bpm = d('bpm', bpm);
+    beatsPerBar = j['beatsPerBar'] as int? ?? beatsPerBar;
+    t0 = (j['t0'] as num?)?.toDouble() ?? t0;
+    gridBeats = d('gridBeats', gridBeats);
+    quantize = d('quantize', quantize);
+    instrument = Instrument.values.firstWhere(
+        (i) => i.name == j['instrument'],
+        orElse: () => Instrument.piano);
+    expressive = j['expressive'] as bool? ?? expressive;
+    voiceMix = d('voiceMix', voiceMix);
+    final ns = j['notes'] as List?;
+    if (ns != null) {
+      notes = [for (final n in ns) noteFromJson(n as Map<String, dynamic>)];
+      notes.sort((a, b) => a.start.compareTo(b.start));
+      _nextId = notes.fold<int>(1, (m, n) => math.max(m, n.id + 1));
+      _undo.clear();
+    }
+    selectedId = null;
+    ranked = detectKey(notes);
+    notifyListeners();
+    dirty = false;
+  }
+}
+
+Map<String, dynamic> noteToJson(Note n) => {
+      'id': n.id,
+      'start': n.start,
+      'end': n.end,
+      'pitch': n.pitch,
+      'detectedPitch': n.detectedPitch,
+      'curve': [for (final c in n.curve) c.isNaN ? null : c],
+      'curveStart': n.curveStart,
+      'frameRate': n.frameRate,
+      'velocity': n.velocity,
+      'pinned': n.pinned,
+      'manual': n.manual,
+      'ghost': n.ghost,
+      'timeShift': n.timeShift,
+    };
+
+Note noteFromJson(Map<String, dynamic> j) {
+  double d(String k) => (j[k] as num).toDouble();
+  return Note(
+    id: j['id'] as int,
+    start: d('start'),
+    end: d('end'),
+    pitch: d('pitch'),
+    detectedPitch: d('detectedPitch'),
+    curve: [
+      for (final c in (j['curve'] as List? ?? const []))
+        c == null ? double.nan : (c as num).toDouble()
+    ],
+    curveStart: d('curveStart'),
+    frameRate: d('frameRate'),
+    velocity: j['velocity'] as int,
+    pinned: j['pinned'] as bool? ?? false,
+    manual: j['manual'] as bool? ?? false,
+    ghost: j['ghost'] as bool? ?? false,
+  )..timeShift = (j['timeShift'] as num?)?.toDouble() ?? 0;
 }

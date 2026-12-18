@@ -9,6 +9,7 @@ import '../core/midi_writer.dart';
 import '../core/models.dart';
 import '../core/synth.dart';
 import '../services/audio_service.dart';
+import '../services/project_store.dart';
 import '../state/editor_state.dart';
 import 'piano_roll.dart';
 
@@ -142,6 +143,69 @@ class _EditorScreenState extends State<EditorScreen> {
     ));
   }
 
+  Future<bool> _save() async {
+    final now = DateTime.now();
+    final ctrl = TextEditingController(
+        text: s.projectName ??
+            'Melodía ${_pad2(now.day)}-${_pad2(now.month)} ${_pad2(now.hour)}:${_pad2(now.minute)}');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Guardar proyecto'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Nombre'),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Guardar')),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return false;
+    try {
+      await ProjectStore.instance.save(s, name.trim());
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Guardado: ${name.trim()}')));
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+      }
+      return false;
+    }
+  }
+
+  Future<void> _onBack() async {
+    if (!s.dirty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Guardar cambios?'),
+        content: const Text('Si sales sin guardar, perderás esta grabación y tus ediciones.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'salir'), child: const Text('Salir sin guardar')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'guardar'), child: const Text('Guardar')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (r == 'salir' || (r == 'guardar' && await _save())) {
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _shareRecording() async {
     final a = s.res.audio;
     final bytes = encodeWav16(a.samples, a.sampleRate);
@@ -232,10 +296,20 @@ class _EditorScreenState extends State<EditorScreen> {
         : '${s.key.label} (manual)';
     final sel = s.selected;
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack();
+      },
+      child: Scaffold(
       appBar: AppBar(
-        title: const Text('Editor'),
+        title: Text(s.projectName ?? 'Editor'),
         actions: [
+          IconButton(
+            tooltip: 'Guardar proyecto',
+            onPressed: _save,
+            icon: Icon(s.dirty ? Icons.save_outlined : Icons.save),
+          ),
           IconButton(
             tooltip: 'Deshacer',
             onPressed: s.canUndo ? s.undo : null,
@@ -326,6 +400,7 @@ class _EditorScreenState extends State<EditorScreen> {
         if (sel != null) _noteBar(sel),
         _controls(),
       ]),
+      ),
     );
   }
 

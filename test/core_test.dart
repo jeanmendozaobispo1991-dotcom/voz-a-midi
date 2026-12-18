@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -14,6 +15,7 @@ import 'package:voz_a_midi/core/onsets.dart';
 import 'package:voz_a_midi/core/pitch.dart';
 import 'package:voz_a_midi/core/segmenter.dart';
 import 'package:voz_a_midi/core/synth.dart';
+import 'package:voz_a_midi/state/editor_state.dart';
 
 /// "Voz" sintética: armónicos, vibrato y desafinación global.
 Float32List synthMelody(List<int> notes, double noteSec, int sr,
@@ -363,5 +365,38 @@ void main() {
         }
       }
     }
+  });
+
+  test('Proyecto: guardar y restaurar el estado del editor', () {
+    final input = AnalysisInput(
+      wavBytes: syllablesWav(62, 3, consonant: true),
+      guided: false,
+      clickInMic: false,
+      clickFreq: 4000,
+      beatTimes: const [],
+      countInBeats: 0,
+      estimatedOffset: 0,
+    );
+    final res = analyzeRecording(input);
+    EditorState make() => EditorState(
+        res: res, input: input, mode: VoiceMode.tarareo, guided: false,
+        bpm: 100, beatsPerBar: 4);
+    final a = make();
+    a.select(a.realNotes.first.id);
+    a.shiftPitch(2);
+    a.update(() {
+      a.quantize = 0.3;
+      a.instrument = Instrument.bajo;
+      a.transpose = -12;
+    });
+    final json = jsonDecode(jsonEncode(a.toJson())) as Map<String, dynamic>;
+    final b = make()..applyJson(json);
+    expect(b.notes.length, a.notes.length);
+    expect(b.realNotes.first.pitch, a.realNotes.first.pitch);
+    expect(b.realNotes.first.manual, isTrue);
+    expect(b.quantize, 0.3);
+    expect(b.instrument, Instrument.bajo);
+    expect(b.transpose, -12);
+    expect(b.dirty, isFalse);
   });
 }

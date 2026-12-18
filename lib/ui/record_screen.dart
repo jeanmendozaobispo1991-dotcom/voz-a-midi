@@ -149,6 +149,7 @@ class _RecordScreenState extends State<RecordScreen>
       if (!mounted) return;
       final st = EditorState(
         res: res,
+        input: input,
         mode: s.mode,
         guided: s.guided,
         bpm: s.bpm,
