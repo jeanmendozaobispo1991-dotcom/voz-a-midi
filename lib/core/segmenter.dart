@@ -27,16 +27,14 @@ class DetectParams {
       double detail, VoiceMode mode, double noiseFloor) {
     final d = detail.clamp(0.0, 1.0);
     final baseConf = switch (mode) {
-      // Con voz real y micrófono de celular la confianza de YIN suele quedar
-      // entre 0.5 y 0.8; el ruido queda por debajo de 0.3.
-      VoiceMode.silbido => 0.75,
-      VoiceMode.tarareo => 0.55,
-      VoiceMode.canto => 0.6,
+      VoiceMode.silbido => 0.85,
+      VoiceMode.tarareo => 0.72,
+      VoiceMode.canto => 0.75,
     };
     final rmsFactor = mode == VoiceMode.tarareo ? 0.8 : 1.0;
     return DetectParams(
       minRms: math.max(noiseFloor * lerp(4.0, 1.8, d) * rmsFactor, 0.002),
-      minConf: baseConf - 0.25 * d,
+      minConf: baseConf - 0.3 * d,
       minNoteSec: lerp(0.16, 0.05, d),
       holdCents: lerp(95, 45, d) + (mode == VoiceMode.canto ? 15 : 0),
       holdSec: lerp(0.10, 0.035, d),
@@ -47,7 +45,7 @@ class DetectParams {
   /// Versión más permisiva para encontrar notas fantasma.
   DetectParams relaxed() => DetectParams(
         minRms: minRms * 0.5,
-        minConf: math.max(0.25, minConf - 0.15),
+        minConf: minConf - 0.15,
         minNoteSec: 0.04,
         holdCents: holdCents,
         holdSec: holdSec,

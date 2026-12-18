@@ -66,7 +66,7 @@ class AnalysisResult {
 
 /// Limpia el audio y lo prepara para el detector (~16 kHz).
 ({Float32List x, int sr}) prepareForPitch(PcmAudio a,
-    {double? notchFreq, double trimEndSec = 0.35, double parallelMix = 0.6}) {
+    {double? notchFreq, double trimEndSec = 0.35, double parallelMix = 0.0}) {
   final sr = a.sampleRate;
   final chain = <Biquad>[
     Biquad.highpass(60, sr),
@@ -94,13 +94,16 @@ class AnalysisResult {
   // Compresión en paralelo: la señal comprimida (tarareo parejo, lo bajito
   // sube) se mezcla con la original, que conserva lo fuerte y las bajadas de
   // volumen entre notas repetidas.
+  // (Desactivada por defecto: con voz real detectaba peor que la
+  // compresión normal de la versión 6.)
   final wet = levelVoice(x, sr2);
+  if (parallelMix <= 0) return (x: wet, sr: sr2);
   final dry = normalize(Float32List.fromList(x), 0.5);
   for (var i = 0; i < x.length; i++) {
-    x[i] = wet[i] + dry[i] * parallelMix;
+    wet[i] += dry[i] * parallelMix;
   }
-  if (peakAbs(x) > 0.95) normalize(x, 0.95);
-  return (x: x, sr: sr2);
+  if (peakAbs(wet) > 0.95) normalize(wet, 0.95);
+  return (x: wet, sr: sr2);
 }
 
 AnalysisResult analyzeRecording(AnalysisInput input) {

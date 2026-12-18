@@ -266,24 +266,4 @@ void main() {
         .toList();
     expect(notes.map((n) => n.pitch.round()).toList(), melody);
   });
-
-  test('Compresión en paralelo conserva lo fuerte y lo suave', () {
-    const sr = 48000;
-    final res = analyzeRecording(AnalysisInput(
-      wavBytes: phoneHumWav([57, 57, 59, 59], [0.04, 0.006, 0.04, 0.006], sr),
-      guided: false,
-      clickInMic: false,
-      clickFreq: 4000,
-      beatTimes: const [],
-      countInBeats: 0,
-      estimatedOffset: 0,
-    ));
-    final notes = detectNotes(res.track,
-            DetectParams.fromDetail(0.5, VoiceMode.tarareo, res.noiseFloor))
-        .where((n) => !n.ghost)
-        .toList();
-    expect(notes.length, 4);
-    expect(notes[0].velocity, greaterThan(notes[1].velocity + 8));
-    expect(notes[2].velocity, greaterThan(notes[3].velocity + 8));
-  });
 }
