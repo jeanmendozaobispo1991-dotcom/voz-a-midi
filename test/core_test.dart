@@ -10,6 +10,7 @@ import 'package:voz_a_midi/core/key_detect.dart';
 import 'package:voz_a_midi/core/leveler.dart';
 import 'package:voz_a_midi/core/midi_writer.dart';
 import 'package:voz_a_midi/core/models.dart';
+import 'package:voz_a_midi/core/onsets.dart';
 import 'package:voz_a_midi/core/pitch.dart';
 import 'package:voz_a_midi/core/segmenter.dart';
 
@@ -75,6 +76,38 @@ Uint8List phoneHumWav(List<int> notes, List<double> amps, int sr) {
   final hit = x.length - (0.15 * sr).round();
   for (var k = 0; k < 0.01 * sr; k++) {
     x[hit + k] += 0.9 * math.exp(-k / (0.002 * sr)) * (k.isEven ? 1 : -1);
+  }
+  return encodeWav16(x, sr);
+}
+
+/// Voz con o sin consonante ("ta-ta-ta" vs "mmm") en la misma nota, sin
+/// silencios entre sílabas.
+Uint8List syllablesWav(int midi, int count, {required bool consonant}) {
+  const sr = 48000;
+  const syl = 0.35;
+  final rnd = math.Random(9);
+  final x = Float32List(((0.5 + count * syl + 0.6) * sr).round());
+  var phase = 0.0;
+  final start = (0.5 * sr).round();
+  final total = (count * syl * sr).round();
+  for (var k = 0; k < total; k++) {
+    final t = k / sr;
+    final inSyl = t % syl;
+    phase += midiToHz(midi + 0.1 * math.sin(2 * math.pi * 5 * t)) / sr;
+    var amp = 0.1 * (1 + 0.15 * math.sin(2 * math.pi * 4 * t));
+    if (consonant && inSyl < 0.03) amp *= 0.75; // cierre corto de la "t"
+    var v = 0.0;
+    for (var h = 1; h <= 5; h++) {
+      v += math.sin(2 * math.pi * phase * h) / h;
+    }
+    v *= amp;
+    if (consonant && inSyl >= 0.03 && inSyl < 0.04) {
+      v += 0.12 * (rnd.nextDouble() * 2 - 1); // chasquido de la "t"
+    }
+    x[start + k] = v;
+  }
+  for (var i = 0; i < x.length; i++) {
+    x[i] += 0.0003 * (rnd.nextDouble() - 0.5);
   }
   return encodeWav16(x, sr);
 }
@@ -265,5 +298,48 @@ void main() {
         .where((n) => !n.ghost)
         .toList();
     expect(notes.map((n) => n.pitch.round()).toList(), melody);
+  });
+
+  AnalysisResult analyzeFree(Uint8List wav) => analyzeRecording(AnalysisInput(
+        wavBytes: wav,
+        guided: false,
+        clickInMic: false,
+        clickFreq: 4000,
+        beatTimes: const [],
+        countInBeats: 0,
+        estimatedOffset: 0,
+      ));
+
+  test('Ataques: "ta-ta-ta" en la misma nota da tres notas', () {
+    final res = analyzeFree(syllablesWav(62, 3, consonant: true));
+    final notes = detectNotes(
+            res.track, DetectParams.fromDetail(0.5, VoiceMode.tarareo, res.noiseFloor),
+            onsets: res.onsets)
+        .where((n) => !n.ghost)
+        .toList();
+    expect(notes.length, 3);
+    for (var i = 0; i < 3; i++) {
+      expect(notes[i].pitch.round(), 62);
+      expect(notes[i].start, closeTo(0.5 + i * 0.35 + 0.03, 0.04));
+    }
+  });
+
+  test('Sin ataques: "mmm" sostenido sigue siendo una nota', () {
+    final res = analyzeFree(syllablesWav(62, 3, consonant: false));
+    final notes = detectNotes(
+            res.track, DetectParams.fromDetail(0.5, VoiceMode.tarareo, res.noiseFloor),
+            onsets: res.onsets)
+        .where((n) => !n.ghost)
+        .toList();
+    expect(notes.length, 1);
+    final strong = res.onsets.where((o) => o.time > 0.6).length;
+    expect(strong, 0);
+  });
+
+  test('Detector de ataques directo', () {
+    const sr = 48000;
+    final a = decodeWav(syllablesWav(60, 4, consonant: true));
+    final on = detectOnsets(a.samples, sr).where((o) => o.strength >= 8).toList();
+    expect(on.length, 4);
   });
 }

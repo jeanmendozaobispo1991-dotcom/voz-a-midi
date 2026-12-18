@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'audio_utils.dart';
 import 'click.dart';
 import 'leveler.dart';
+import 'onsets.dart';
 import 'models.dart';
 import 'pitch.dart';
 
@@ -52,6 +53,9 @@ class AnalysisResult {
   /// Pico de la grabación original en dB (muy bajo = salió en silencio).
   final double peakDb;
 
+  /// Ataques detectados en la grabación original.
+  final List<Onset> onsets;
+
   const AnalysisResult({
     required this.audio,
     required this.track,
@@ -61,6 +65,7 @@ class AnalysisResult {
     required this.clickAligned,
     required this.t0,
     required this.peakDb,
+    this.onsets = const [],
   });
 }
 
@@ -133,6 +138,14 @@ AnalysisResult analyzeRecording(AnalysisInput input) {
       notchFreq: input.clickInMic ? input.clickFreq : null);
   var track = computePitchTrack(prep.x, prep.sr);
 
+  // 2b. Ataques, sobre la grabación original (sin comprimir).
+  final onsets = detectOnsets(
+    audio.samples,
+    sr,
+    notchFreq: input.clickInMic ? input.clickFreq : null,
+    excludeTimes: input.clickInMic ? clickTimes : const [],
+  );
+
   // 3. Ruido de fondo: durante la cuenta previa o, si no hay, lo más bajo.
   final rmsList = <double>[];
   for (var i = 0; i < track.length; i++) {
@@ -162,6 +175,7 @@ AnalysisResult analyzeRecording(AnalysisInput input) {
     clickAligned: aligned,
     t0: t0,
     peakDb: peakDb,
+    onsets: onsets,
   );
 }
 

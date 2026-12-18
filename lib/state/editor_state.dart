@@ -111,7 +111,7 @@ class EditorState extends ChangeNotifier {
     final kept = notes.where((n) => n.pinned && !n.ghost).toList();
     final p = DetectParams.fromDetail(detail, mode, res.noiseFloor);
     final fresh = detectNotes(res.track, p,
-        clickTimes: res.clickTimes, firstId: _nextId);
+        clickTimes: res.clickTimes, onsets: res.onsets, firstId: _nextId);
     for (final n in fresh) {
       _nextId = math.max(_nextId, n.id + 1);
     }
